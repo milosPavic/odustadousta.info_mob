@@ -5,19 +5,20 @@ import {
   Linking,
   Platform,
   Pressable,
-  SafeAreaView,
   StatusBar,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { WebView } from "react-native-webview";
 
 const HOME_URL = "https://www.odustadousta.info/";
 const ALLOWED_HOSTS = new Set(["www.odustadousta.info", "odustadousta.info"]);
+const ANDROID_FULL_SENSOR = 10;
 
 const getOrientation = (width, height) => (width > height ? "landscape" : "portrait");
 
@@ -44,7 +45,29 @@ export default function App() {
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.ALL_BUT_UPSIDE_DOWN).catch((error) => {
+    const applyOrientationLock = async () => {
+      if (Platform.OS === "android") {
+        await ScreenOrientation.lockPlatformAsync({
+          screenOrientationConstantAndroid: ANDROID_FULL_SENSOR,
+        });
+        return;
+      }
+
+      if (Platform.OS === "ios") {
+        await ScreenOrientation.lockPlatformAsync({
+          screenOrientationArrayIOS: [
+            ScreenOrientation.Orientation.PORTRAIT_UP,
+            ScreenOrientation.Orientation.LANDSCAPE_LEFT,
+            ScreenOrientation.Orientation.LANDSCAPE_RIGHT,
+          ],
+        });
+        return;
+      }
+
+      await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.DEFAULT);
+    };
+
+    applyOrientationLock().catch((error) => {
       console.warn("Unable to set screen orientation:", error);
     });
   }, []);
@@ -109,56 +132,58 @@ export default function App() {
   }, []);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-      <ExpoStatusBar style="dark" backgroundColor="#ffffff" />
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+        <ExpoStatusBar style="dark" backgroundColor="#ffffff" />
 
-      <WebView
-        ref={webViewRef}
-        source={{ uri: HOME_URL }}
-        style={styles.webView}
-        injectedJavaScriptBeforeContentLoaded={buildOrientationScript(width, height)}
-        onLoadStart={() => {
-          setIsLoading(true);
-          setHasError(false);
-        }}
-        onLoadEnd={() => setIsLoading(false)}
-        onError={() => {
-          setIsLoading(false);
-          setHasError(true);
-        }}
-        onHttpError={(event) => {
-          if (event.nativeEvent.statusCode >= 400) {
+        <WebView
+          ref={webViewRef}
+          source={{ uri: HOME_URL }}
+          style={styles.webView}
+          injectedJavaScriptBeforeContentLoaded={buildOrientationScript(width, height)}
+          onLoadStart={() => {
+            setIsLoading(true);
+            setHasError(false);
+          }}
+          onLoadEnd={() => setIsLoading(false)}
+          onError={() => {
+            setIsLoading(false);
             setHasError(true);
-          }
-        }}
-        onNavigationStateChange={handleNavigationStateChange}
-        onShouldStartLoadWithRequest={handleShouldStartLoad}
-        allowsBackForwardNavigationGestures
-        javaScriptEnabled
-        domStorageEnabled
-        sharedCookiesEnabled
-        thirdPartyCookiesEnabled
-        pullToRefreshEnabled
-        startInLoadingState
-      />
+          }}
+          onHttpError={(event) => {
+            if (event.nativeEvent.statusCode >= 400) {
+              setHasError(true);
+            }
+          }}
+          onNavigationStateChange={handleNavigationStateChange}
+          onShouldStartLoadWithRequest={handleShouldStartLoad}
+          allowsBackForwardNavigationGestures
+          javaScriptEnabled
+          domStorageEnabled
+          sharedCookiesEnabled
+          thirdPartyCookiesEnabled
+          pullToRefreshEnabled
+          startInLoadingState
+        />
 
-      {isLoading && (
-        <View style={styles.loadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="large" color="#0f766e" />
-        </View>
-      )}
+        {isLoading && (
+          <View style={styles.loadingOverlay} pointerEvents="none">
+            <ActivityIndicator size="large" color="#0f766e" />
+          </View>
+        )}
 
-      {hasError && (
-        <View style={styles.errorOverlay}>
-          <Text style={styles.errorTitle}>Nema veze sa sajtom</Text>
-          <Text style={styles.errorText}>Proverite internet konekciju i pokušajte ponovo.</Text>
-          <Pressable style={styles.retryButton} onPress={handleReload}>
-            <Text style={styles.retryButtonText}>Pokušaj ponovo</Text>
-          </Pressable>
-        </View>
-      )}
-    </SafeAreaView>
+        {hasError && (
+          <View style={styles.errorOverlay}>
+            <Text style={styles.errorTitle}>Nema veze sa sajtom</Text>
+            <Text style={styles.errorText}>Proverite internet konekciju i pokušajte ponovo.</Text>
+            <Pressable style={styles.retryButton} onPress={handleReload}>
+              <Text style={styles.retryButtonText}>Pokušaj ponovo</Text>
+            </Pressable>
+          </View>
+        )}
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
